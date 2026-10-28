@@ -1,0 +1,22 @@
+{
+  "name": "commerce-sending-domain-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/order_service.ts",
+    "start": "tsx src/order_service.ts",
+    "domain:setup": "tsx scripts/setup_sending_domain.ts",
+    "demo:order": "tsx scripts/send_order_update.ts",
+    "test": "tsx --test test/order_notifications.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,19 @@
+# commerce-sending-domain-service
+
+> Typed Node service that provisions commerce email authentication and sends order lifecycle updates.
+
+## What this repository proves
+
+User outcome: A typed order-notification model and repeatable SPF, DKIM, and DMARC onboarding flow.
+Use case: commerce-email-domain
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: typescript
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `infrai.dns.record.upsert`
+
+Infrai capabilities used: dns.domain.add, dns.record.upsert, dns.domain.verify, email.domain.verify, email.send
+Runnable entry points: see README.md
+Verification sources: `test/order_notifications.test.ts`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
