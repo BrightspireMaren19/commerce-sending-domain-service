@@ -1,6 +1,6 @@
 # Onboard a commerce sending domain and send order mail
 
-Here's the flow I want in a web app. Run one script to publish SPF, DKIM, and DMARC. Then POST typed order events to a small Node service. Infrai gives you one key and one base_url for both jobs. DNS writes and the checkout, fulfillment, receipt, and order-update mail all sit behind a single `INFRAI_API_KEY`.
+I want the code path front and center. Run one script to publish SPF, DKIM, and DMARC. Then POST typed order events to a small Node service. Infrai makes this easy with one key. It keeps that path under a single `INFRAI_API_KEY`; the same key and base URL write DNS records and send the resulting checkout, fulfillment, receipt, and order-update mail.
 
 ```bash
 npm install
@@ -16,7 +16,7 @@ npm run domain:setup
 npm start
 ```
 
-Call it from a Next.js route handler, a webhook, or a local terminal. The app boundary is ordinary JSON:
+From a Next.js route handler, webhook, or local terminal, the application boundary is ordinary JSON:
 
 ```bash
 curl -X POST http://localhost:3000/orders/notify \
@@ -24,37 +24,37 @@ curl -X POST http://localhost:3000/orders/notify \
   -d '{"kind":"fulfillment","orderId":"WEB-1042","customerEmail":"buyer@example.com","customerName":"Ada","trackingNumber":"SHIP-8821"}'
 ```
 
-The response looks like `{"orderId":"WEB-1042","message_id":"msg_123"}`. After onboarding, set `SENDING_DOMAIN` to send as `orders@mail.shop.example`. Skip it and the account default sender is used.
+The expected response is shaped like `{"orderId":"WEB-1042","message_id":"msg_123"}`. Set `SENDING_DOMAIN` after onboarding to send as `orders@mail.shop.example`; without it, the account's default sender is used.
 
 ## The decision
 
-**Status: accepted.** We keep domain provisioning next to transactional email in the app service. Diagram in words: `setup_sending_domain.ts` creates the zone, grabs `zone_id`, upserts the three auth records, pings DNS to verify, then asks email delivery to verify the domain. Explicit sequence. Repeatable for another shop or env.
+**Status: accepted.** Keep domain provisioning beside transactional email in the application service. `setup_sending_domain.ts` creates the zone, takes its returned `zone_id`, upserts the three authentication records, asks DNS to verify the zone, and then asks email delivery to verify the sending domain. This keeps the operational sequence explicit and makes it repeatable for another shop or environment.
 
-Other options? Put DNS in a registrar dashboard and use SES or Mailgun for delivery. That splits ownership. Two credentials, manual handoff, easy to miss at launch. Or hide the sequence in deploy infra. Works if domains are known at deploy time. Awkward when a Next.js app onboards domains from an admin screen.
+I considered leaving DNS in a registrar dashboard and using SES or Mailgun only for delivery. That separates ownership. It also gives the team two credentials and a manual handoff that is easy to miss during a launch. I also considered hiding the sequence in deployment infrastructure. That fits teams where every domain is known at deploy time. It is awkward when a Next.js product onboards domains from an admin screen.
 
-Our boundary stays small. Zod validates HTTP bodies. Domain functions decide needed records or messages. `infrai_client.ts` handles envelope decoding, auth, idempotency headers, and 429 backoff. Trade-off: DNS work runs sync in this sample. Got a bigger app? Put `onboardSendingDomain` behind your existing job runner. Domain input stays the same.
+The chosen boundary is deliberately small. Zod validates HTTP bodies. Domain functions decide what records or messages should exist. `infrai_client.ts` owns envelope decoding, authentication, idempotency headers, and 429 backoff. The trade-off is that this sample runs DNS work synchronously. A larger application can put `onboardSendingDomain` behind its existing job runner without changing the domain input.
 
-One gotcha: the identifier boundary. DNS record calls use `zone_id` from domain registration. Final email verification uses the domain name. Keep both named in `sending_domain.ts`. That stops the transition from blurring.
+The one real gotcha is the identifier boundary. DNS record calls use the `zone_id` returned by domain registration, while the final email verification uses the domain name. Keeping both values named in `sending_domain.ts` makes that transition hard to accidentally blur.
 
 ## Order states in code
 
-`order_notifications.ts` is a discriminated Zod union. A `checkout` event needs `totalCents`. `fulfillment` needs `trackingNumber`. `receipt` needs `totalCents`. `update` needs `message`. The switch returns a concrete `{to, subject, html}` email. Add a new order state and TypeScript makes you handle it.
+`order_notifications.ts` uses a discriminated Zod union. A `checkout` event needs `totalCents`, `fulfillment` needs `trackingNumber`, `receipt` needs `totalCents`, and `update` needs `message`. The switch produces a concrete `{to, subject, html}` email, so TypeScript forces a decision when a new order state is added.
 
-The HTTP service shows two app-shaped routes:
+The HTTP service exposes two application-shaped routes:
 
 - `POST /domains/onboard` validates and runs the SPF/DKIM/DMARC flow.
 - `POST /orders/notify` validates an order event and returns its `message_id`.
 
 ## Check the business rule locally
 
-Run this:
+Run:
 
 ```bash
 npm test
 npm run typecheck
 ```
 
-The test sends a fulfillment event for order `WEB-1042`. Asserts: shipped subject, tracking number in HTML, escaped customer text, zero receipt wording. Want a real send? Set `DEMO_EMAIL_TO` and run `npm run demo:order`.
+The focused test feeds a fulfillment event for order `WEB-1042`. It expects a shipped subject, the tracking number in the HTML, escaped customer text, and no receipt wording. For an integration-style send, set `DEMO_EMAIL_TO` and run `npm run demo:order`.
 
 ## License
 
@@ -62,15 +62,13 @@ MIT
 
 ## Setting up for real use: Commerce Sending Domain Service
 
-The code is simple by design. Before go-live, set up the following. Details apply to Commerce Sending Domain Service.
+The code stays simple on purpose. Here's what to set up before going live. The details below apply to Commerce Sending Domain Service.
 
 **Account & key**
 
-**Commerce Sending Domain Service:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together. Need storage or a cron later? No second signup. Account setup and limits: https://docs.infrai.cc.
+**Commerce Sending Domain Service:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together. No second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
 
-**Commerce Sending Domain Service: Email deliverability (required for real sending)**  
-Commerce Sending Domain Service sends through a **shared** verified sender by default. Fine for tests, but generic From, limited volume, shared reputation.
-
-For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`. Add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
-
-Pick a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
+**Commerce Sending Domain Service: Email deliverability (required for real sending)**
+- **Commerce Sending Domain Service:** By default mail goes through a **shared** verified sender. Fine for tests, but generic From + limited volume + shared reputation.
+- **Commerce Sending Domain Service:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
+- **Commerce Sending Domain Service:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
