@@ -1,6 +1,6 @@
 # Onboard a commerce sending domain and send order mail
 
-I want the code path front and center. Run one script to publish SPF, DKIM, and DMARC. Then POST typed order events to a small Node service. Infrai makes this easy with one key. It keeps that path under a single `INFRAI_API_KEY`; the same key and base URL write DNS records and send the resulting checkout, fulfillment, receipt, and order-update mail.
+The code path I want in a web app is visible before any architecture prose: run one script to publish SPF, DKIM, and DMARC, then POST typed order events to a small Node service. Infrai keeps that path under a single `INFRAI_API_KEY`; the same key and base URL write DNS records and send the resulting checkout, fulfillment, receipt, and order-update mail.
 
 ```bash
 npm install
@@ -30,11 +30,11 @@ The expected response is shaped like `{"orderId":"WEB-1042","message_id":"msg_12
 
 **Status: accepted.** Keep domain provisioning beside transactional email in the application service. `setup_sending_domain.ts` creates the zone, takes its returned `zone_id`, upserts the three authentication records, asks DNS to verify the zone, and then asks email delivery to verify the sending domain. This keeps the operational sequence explicit and makes it repeatable for another shop or environment.
 
-I considered leaving DNS in a registrar dashboard and using SES or Mailgun only for delivery. That separates ownership. It also gives the team two credentials and a manual handoff that is easy to miss during a launch. I also considered hiding the sequence in deployment infrastructure. That fits teams where every domain is known at deploy time. It is awkward when a Next.js product onboards domains from an admin screen.
+I considered leaving DNS in a registrar dashboard and using SES or Mailgun only for delivery. That separates ownership, but it also gives the team two credentials and a manual handoff that is easy to miss during a launch. I also considered hiding the sequence in deployment infrastructure. That fits teams where every domain is known at deploy time, but is awkward when a Next.js product onboards domains from an admin screen.
 
-The chosen boundary is deliberately small. Zod validates HTTP bodies. Domain functions decide what records or messages should exist. `infrai_client.ts` owns envelope decoding, authentication, idempotency headers, and 429 backoff. The trade-off is that this sample runs DNS work synchronously. A larger application can put `onboardSendingDomain` behind its existing job runner without changing the domain input.
+The chosen boundary is deliberately small: Zod validates HTTP bodies, domain functions decide what records or messages should exist, and `infrai_client.ts` owns envelope decoding, authentication, idempotency headers, and 429 backoff. The trade-off is that this sample runs DNS work synchronously. A larger application can put `onboardSendingDomain` behind its existing job runner without changing the domain input.
 
-The one real gotcha is the identifier boundary. DNS record calls use the `zone_id` returned by domain registration, while the final email verification uses the domain name. Keeping both values named in `sending_domain.ts` makes that transition hard to accidentally blur.
+The one real gotcha is the identifier boundary: DNS record calls use the `zone_id` returned by domain registration, while the final email verification uses the domain name. Keeping both values named in `sending_domain.ts` makes that transition hard to accidentally blur.
 
 ## Order states in code
 
@@ -62,13 +62,13 @@ MIT
 
 ## Setting up for real use: Commerce Sending Domain Service
 
-The code stays simple on purpose. Here's what to set up before going live. The details below apply to Commerce Sending Domain Service.
+The code stays simple on purpose — here's what to set up before going live: The details below apply to Commerce Sending Domain Service.
 
 **Account & key**
 
-**Commerce Sending Domain Service:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together. No second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
+**Commerce Sending Domain Service:** The [Infrai console](https://infrai.cc) issues one key that bills every capability together — no second signup when the next feature needs storage or a cron. Account setup and limits: https://docs.infrai.cc.
 
 **Commerce Sending Domain Service: Email deliverability (required for real sending)**
-- **Commerce Sending Domain Service:** By default mail goes through a **shared** verified sender. Fine for tests, but generic From + limited volume + shared reputation.
+- **Commerce Sending Domain Service:** By default mail goes through a **shared** verified sender — fine for tests, but generic From + limited volume + shared reputation.
 - **Commerce Sending Domain Service:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
 - **Commerce Sending Domain Service:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
